@@ -1,5 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { EventEmitter } from 'node:events';
+import { connect } from 'node:net';
 import { POST } from '../../../../../../../src/routes/api/internal/diagnostics/mail-tls/+server';
+
+// Refuse every connection, so tests don't depend on real mail servers
+vi.mock('node:net', () => {
+	const connect = vi.fn(() => {
+		const socket = Object.assign(new EventEmitter(), { setTimeout: vi.fn(), destroy: vi.fn() });
+		setImmediate(() => socket.emit('error', new Error('Connection refused')));
+		return socket;
+	});
+	return { default: { connect }, connect };
+});
 
 describe('SMTP TLS Checker API', () => {
 	beforeEach(() => {
@@ -60,7 +72,7 @@ describe('SMTP TLS Checker API', () => {
 		expect(data.message).toMatch(/invalid.*port/i);
 	});
 
-	it('should default to port 587', async () => {
+	it('should default to port 25', async () => {
 		const request = new Request('http://localhost', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
@@ -73,7 +85,7 @@ describe('SMTP TLS Checker API', () => {
 		// Should return a result (even if connection fails)
 		expect(data).toHaveProperty('domain');
 		expect(data).toHaveProperty('port');
-		expect(data.port).toBe(25); // Default port
+		expect(data.port).toBe(25);
 	});
 
 	it('should normalize domain to lowercase', async () => {
@@ -86,6 +98,7 @@ describe('SMTP TLS Checker API', () => {
 		const response = await POST({ request } as any);
 		const data = await response.json();
 		expect(data.domain).toBe('example.com');
+		expect(connect).toHaveBeenCalledWith(expect.objectContaining({ host: 'example.com', port: 587 }));
 	});
 
 	it('should include required fields in response', async () => {
