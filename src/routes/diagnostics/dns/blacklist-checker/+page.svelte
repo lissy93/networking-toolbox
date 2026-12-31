@@ -82,7 +82,7 @@
   />
   <meta
     name="keywords"
-    content="DNSBL, RBL, blacklist checker, spam blacklist, Spamhaus, SORBS, email deliverability, IP reputation"
+    content="DNSBL, RBL, blacklist checker, spam blacklist, Spamhaus, SpamCop, email deliverability, IP reputation"
   />
 </svelte:head>
 

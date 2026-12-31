@@ -52,7 +52,7 @@ const RBLS: RBL[] = [
     name: 'Spamhaus ZEN',
     description: 'Combined blocklist',
     url: 'https://www.spamhaus.org/lookup/',
-    type: 'both',
+    type: 'ip',
     supportsIPv6: true,
   },
   {
@@ -85,16 +85,6 @@ const RBLS: RBL[] = [
     description: 'Domain blocklist',
     url: 'https://www.spamhaus.org/lookup/',
     type: 'domain',
-  },
-
-  // SORBS
-  {
-    zone: 'dnsbl.sorbs.net',
-    name: 'SORBS',
-    description: 'Spam sources',
-    url: 'https://www.sorbs.net/lookup.shtml',
-    type: 'ip',
-    supportsIPv6: false,
   },
 
   // SpamCop
@@ -162,22 +152,6 @@ const RBLS: RBL[] = [
     url: 'https://dronebl.org/lookup',
     type: 'ip',
     supportsIPv6: true,
-  },
-  {
-    zone: 'spam.dnsbl.sorbs.net',
-    name: 'SORBS Spam',
-    description: 'Verified spam',
-    url: 'https://www.sorbs.net/lookup.shtml',
-    type: 'ip',
-    supportsIPv6: false,
-  },
-  {
-    zone: 'dul.dnsbl.sorbs.net',
-    name: 'SORBS DUL',
-    description: 'Dynamic IPs',
-    url: 'https://www.sorbs.net/lookup.shtml',
-    type: 'ip',
-    supportsIPv6: false,
   },
   {
     zone: 'bl.blocklist.de',
