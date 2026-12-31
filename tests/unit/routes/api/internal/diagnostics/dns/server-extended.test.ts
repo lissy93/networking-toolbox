@@ -1,20 +1,15 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { promises as dns } from 'node:dns';
 
 // Mock the DNS functions
-vi.mock('node:dns', async (importOriginal) => {
-  const actual: any = await importOriginal();
-  return {
-    ...actual,
-    promises: {
-      resolve: vi.fn(),
-      reverse: vi.fn(),
-      resolveTxt: vi.fn(),
-      resolveMx: vi.fn(),
-      resolveNs: vi.fn(),
-      resolveSoa: vi.fn(),
-      resolveCaa: vi.fn(),
-    },
-  };
+const mockResolver = {
+  setServers: vi.fn(),
+  resolve4: vi.fn().mockResolvedValue([{ address: '93.184.216.34', ttl: 300 }]),
+};
+
+vi.mock('node:dns', () => {
+  const promises = { setServers: vi.fn(), Resolver: vi.fn(() => mockResolver) };
+  return { default: { promises }, promises };
 });
 
 import { POST } from '../../../../../../../src/routes/api/internal/diagnostics/dns/+server';
@@ -183,6 +178,29 @@ describe('DNS Server Extended Tests', () => {
         expect(data.Status).toBe(0);
         expect(data.Answer).toBeDefined();
       }
+    });
+  });
+
+  describe('POST Handler - Custom DNS Server', () => {
+    it('should only use the custom server for its own lookup', async () => {
+      const request = new Request('http://localhost', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'lookup',
+          name: 'example.com',
+          type: 'A',
+          resolverOpts: { server: '8.8.8.8', preferDoH: false },
+        }),
+      });
+
+      const response = await POST({ request } as any);
+      const data = await response.json();
+
+      expect(data.Answer).toEqual([{ data: '93.184.216.34', TTL: 300 }]);
+      expect(dns.Resolver).toHaveBeenCalledOnce();
+      expect(mockResolver.setServers).toHaveBeenCalledWith(['8.8.8.8']);
+      expect(dns.setServers).not.toHaveBeenCalled();
     });
   });
 

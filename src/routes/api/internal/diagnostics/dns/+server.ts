@@ -261,21 +261,20 @@ async function performNativeDNSLookup(
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
+    // Use a separate resolver, as dns.setServers() changes the server for the whole process
+    const resolver = new dns.Resolver();
     if (customServer) {
       // Validate custom DNS server for security (prevent SSRF attacks)
       validateCustomDNSServer(customServer);
-      dns.setServers([customServer]);
+      resolver.setServers([customServer]);
     }
-
-    // Set DNS preferences for better performance
-    dns.setDefaultResultOrder('ipv4first');
 
     let result: unknown;
 
     switch (type) {
       case 'A': {
         const a4 = await Promise.race([
-          dns.resolve4(name, { ttl: true }),
+          resolver.resolve4(name, { ttl: true }),
           new Promise((_, reject) => {
             controller.signal.addEventListener('abort', () => reject(new Error('DNS timeout')));
           }),
@@ -285,7 +284,7 @@ async function performNativeDNSLookup(
       }
       case 'AAAA': {
         const a6 = await Promise.race([
-          dns.resolve6(name, { ttl: true }),
+          resolver.resolve6(name, { ttl: true }),
           new Promise((_, reject) => {
             controller.signal.addEventListener('abort', () => reject(new Error('DNS timeout')));
           }),
@@ -295,7 +294,7 @@ async function performNativeDNSLookup(
       }
       case 'CNAME': {
         const cname = await Promise.race([
-          dns.resolveCname(name),
+          resolver.resolveCname(name),
           new Promise((_, reject) => {
             controller.signal.addEventListener('abort', () => reject(new Error('DNS timeout')));
           }),
@@ -305,7 +304,7 @@ async function performNativeDNSLookup(
       }
       case 'MX': {
         const mx = await Promise.race([
-          dns.resolveMx(name),
+          resolver.resolveMx(name),
           new Promise((_, reject) => {
             controller.signal.addEventListener('abort', () => reject(new Error('DNS timeout')));
           }),
@@ -319,7 +318,7 @@ async function performNativeDNSLookup(
       }
       case 'TXT': {
         const txt = await Promise.race([
-          dns.resolveTxt(name),
+          resolver.resolveTxt(name),
           new Promise((_, reject) => {
             controller.signal.addEventListener('abort', () => reject(new Error('DNS timeout')));
           }),
@@ -329,7 +328,7 @@ async function performNativeDNSLookup(
       }
       case 'NS': {
         const ns = await Promise.race([
-          dns.resolveNs(name),
+          resolver.resolveNs(name),
           new Promise((_, reject) => {
             controller.signal.addEventListener('abort', () => reject(new Error('DNS timeout')));
           }),
@@ -339,7 +338,7 @@ async function performNativeDNSLookup(
       }
       case 'SOA': {
         const soa = await Promise.race([
-          dns.resolveSoa(name),
+          resolver.resolveSoa(name),
           new Promise((_, reject) => {
             controller.signal.addEventListener('abort', () => reject(new Error('DNS timeout')));
           }),
@@ -364,7 +363,7 @@ async function performNativeDNSLookup(
       }
       case 'CAA': {
         const caa = await Promise.race([
-          dns.resolveCaa(name),
+          resolver.resolveCaa(name),
           new Promise((_, reject) => {
             controller.signal.addEventListener('abort', () => reject(new Error('DNS timeout')));
           }),
@@ -378,7 +377,7 @@ async function performNativeDNSLookup(
       }
       case 'PTR': {
         const ptr = await Promise.race([
-          dns.resolvePtr(name),
+          resolver.resolvePtr(name),
           new Promise((_, reject) => {
             controller.signal.addEventListener('abort', () => reject(new Error('DNS timeout')));
           }),
