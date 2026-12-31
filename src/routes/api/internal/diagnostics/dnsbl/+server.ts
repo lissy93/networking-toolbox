@@ -214,6 +214,7 @@ const RBLS: RBL[] = [
 
 const DNS_TIMEOUT_MS = 1000;
 const CONCURRENCY_LIMIT = 8;
+const NOT_LISTED_CODES = new Set(['ENOTFOUND', 'ENODATA']);
 
 function isIPv4(str: string): boolean {
   return /^(\d{1,3}\.){3}\d{1,3}$/.test(str);
@@ -295,8 +296,37 @@ function canQuery(rbl: RBL, targetType: DNSBLResponse['targetType']): boolean {
   return false;
 }
 
-async function checkRBL(ip: string, rbl: RBL, isDomain: boolean): Promise<RBLResult> {
+// Every working list has a permanent test entry (RFC 5782), so if it's missing the list can't be trusted
+async function hasTestEntry(rbl: RBL): Promise<boolean> {
+  const testEntry = rbl.type === 'domain' ? 'test' : '2.0.0.127';
+  try {
+    await withTimeout(dns.resolve4(`${testEntry}.${rbl.zone}`));
+    return true;
+  } catch (err) {
+    // Other errors, like timeouts, don't tell us that the entry is missing
+    return !NOT_LISTED_CODES.has((err as NodeJS.ErrnoException).code ?? '');
+  }
+}
+
+// Remembers the result for each list, so that domains with many IPs don't repeat the same lookup
+function createListTester() {
+  const tests = new Map<string, Promise<boolean>>();
+
+  return (rbl: RBL) => {
+    const test = tests.get(rbl.zone) ?? hasTestEntry(rbl);
+    tests.set(rbl.zone, test);
+    return test;
+  };
+}
+
+async function checkRBL(
+  ip: string,
+  rbl: RBL,
+  isDomain: boolean,
+  isListWorking: (rbl: RBL) => Promise<boolean>,
+): Promise<RBLResult> {
   const startTime = Date.now();
+  const isWorking = isListWorking(rbl); // Not awaited yet, so it runs alongside the main lookup
 
   try {
     let query: string;
@@ -350,12 +380,12 @@ async function checkRBL(ip: string, rbl: RBL, isDomain: boolean): Promise<RBLRes
   } catch (err: any) {
     const responseTime = Date.now() - startTime;
 
-    const notListedCodes = new Set(['ENOTFOUND', 'ENODATA']);
-    if (notListedCodes.has(err?.code)) {
+    if (NOT_LISTED_CODES.has(err?.code)) {
       return {
         rbl: rbl.name,
         listed: false,
         responseTime,
+        error: (await isWorking) ? undefined : 'Test entry not found (list may be closed or blocking queries)',
       };
     }
 
@@ -457,12 +487,13 @@ export const POST: RequestHandler = async ({ request }) => {
     const { type, ips } = await resolveTarget(trimmedTarget);
 
     const limit = pLimit(CONCURRENCY_LIMIT);
+    const isListWorking = createListTester();
     let allResults: RBLResult[] = [];
 
     if (type === 'domain') {
       // Check domain blacklists
       const domainRBLs = RBLS.filter((r) => canQuery(r, 'domain'));
-      const domainChecks = domainRBLs.map((rbl) => limit(() => checkRBL(trimmedTarget, rbl, true)));
+      const domainChecks = domainRBLs.map((rbl) => limit(() => checkRBL(trimmedTarget, rbl, true, isListWorking)));
       allResults.push(...(await Promise.all(domainChecks)));
 
       // Check IPs against IP blacklists
@@ -470,14 +501,14 @@ export const POST: RequestHandler = async ({ request }) => {
         for (const ip of ips) {
           const ipType = isIPv4(ip) ? 'ipv4' : 'ipv6';
           const ipRBLs = RBLS.filter((r) => canQuery(r, ipType));
-          const ipChecks = ipRBLs.map((rbl) => limit(() => checkRBL(ip, rbl, false)));
+          const ipChecks = ipRBLs.map((rbl) => limit(() => checkRBL(ip, rbl, false, isListWorking)));
           const ipResults = await Promise.all(ipChecks);
           allResults.push(...ipResults.map((r) => ({ ...r, rbl: `${r.rbl} (${ip})` })));
         }
       }
     } else {
       const ipRBLs = RBLS.filter((r) => canQuery(r, type));
-      const checks = ipRBLs.map((rbl) => limit(() => checkRBL(trimmedTarget, rbl, false)));
+      const checks = ipRBLs.map((rbl) => limit(() => checkRBL(trimmedTarget, rbl, false, isListWorking)));
       allResults = await Promise.all(checks);
     }
 

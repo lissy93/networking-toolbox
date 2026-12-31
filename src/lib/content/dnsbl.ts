@@ -171,6 +171,11 @@ The beauty of this system is speed - DNS queries are fast and distributed worldw
           meaning: "You've made too many queries too quickly",
           action: 'Wait a few minutes and try again. Some lists limit free queries to prevent abuse.',
         },
+        {
+          type: 'Test Entry Not Found',
+          meaning: 'The blacklist is missing the test entry that all working lists have',
+          action: "It has probably closed, or is blocking our queries. Either way, it can't tell you if you're listed.",
+        },
       ],
     },
 

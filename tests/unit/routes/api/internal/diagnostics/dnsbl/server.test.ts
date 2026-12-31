@@ -1,21 +1,16 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { promises as dns } from 'node:dns';
 import { POST } from '../../../../../../../src/routes/api/internal/diagnostics/dnsbl/+server';
 
 // Mock DNS module to avoid real network calls
-vi.mock('node:dns', () => ({
-  default: {
-    promises: {
-      resolve4: vi.fn().mockResolvedValue(['93.184.216.34']),
-      resolve6: vi.fn().mockResolvedValue(['2606:2800:220:1:248:1893:25c8:1946']),
-      resolveTxt: vi.fn().mockResolvedValue([['Not listed']])
-    }
-  },
-  promises: {
+vi.mock('node:dns', () => {
+  const promises = {
     resolve4: vi.fn().mockResolvedValue(['93.184.216.34']),
     resolve6: vi.fn().mockResolvedValue(['2606:2800:220:1:248:1893:25c8:1946']),
     resolveTxt: vi.fn().mockResolvedValue([['Not listed']])
-  }
-}));
+  };
+  return { default: { promises }, promises };
+});
 
 // Mock URL module for punycode
 vi.mock('node:url', () => ({
@@ -457,6 +452,66 @@ describe('DNSBL API Endpoint', () => {
 
       const data = await response.json();
       expect(data.target).toBe('example.com');
+    });
+  });
+
+  describe('POST Handler - Closed Lists', () => {
+    const TARGET_IPS = ['192.0.2.1', '192.0.2.2'];
+
+    // Nothing is listed, and every list has its test entry, except for the given zone
+    const mockTestEntryError = (zone: string, code: string) => {
+      vi.mocked(dns.resolve4).mockImplementation(async (query: string) => {
+        if (query === 'example.com') return TARGET_IPS;
+        const isTestEntry = /^(2\.0\.0\.127|test)\./.test(query);
+        if (isTestEntry && !query.endsWith(`.${zone}`)) return ['127.0.0.2'];
+        throw Object.assign(new Error(code), { code: isTestEntry ? code : 'ENOTFOUND' });
+      });
+    };
+
+    const check = async (target: string) => {
+      const response = await POST({ request: createMockRequest({ target }) } as any);
+      return response.json();
+    };
+
+    afterEach(() => {
+      vi.mocked(dns.resolve4).mockResolvedValue(['93.184.216.34']);
+    });
+
+    it('should show an error for closed IP lists, instead of clean', async () => {
+      mockTestEntryError('bl.spamcop.net', 'ENOTFOUND');
+      const { results, summary } = await check('192.0.2.1');
+
+      const errors = results.filter((r: any) => r.error);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toMatchObject({ rbl: 'SpamCop', listed: false });
+      expect(errors[0].error).toContain('Test entry not found');
+      expect(summary).toMatchObject({ listedCount: 0, cleanCount: results.length - 1, errorCount: 1 });
+    });
+
+    it('should show an error for closed domain lists, instead of clean', async () => {
+      mockTestEntryError('multi.surbl.org', 'ENOTFOUND');
+      const { results } = await check('example.com');
+
+      const errors = results.filter((r: any) => r.error);
+      expect(errors.map((r: any) => r.rbl)).toEqual(['SURBL Multi']);
+    });
+
+    it('should not treat a list as closed if its test lookup times out', async () => {
+      mockTestEntryError('bl.spamcop.net', 'ETIMEOUT');
+      const { summary } = await check('192.0.2.1');
+
+      expect(summary.errorCount).toBe(0);
+    });
+
+    it('should only test each list once when a domain has several IPs', async () => {
+      mockTestEntryError('bl.spamcop.net', 'ENOTFOUND');
+      const { results } = await check('example.com');
+
+      const closed = results.filter((r: any) => r.error).map((r: any) => r.rbl);
+      expect(closed).toEqual(TARGET_IPS.map((ip) => `SpamCop (${ip})`));
+
+      const testLookups = vi.mocked(dns.resolve4).mock.calls.filter(([query]) => query === '2.0.0.127.bl.spamcop.net');
+      expect(testLookups).toHaveLength(1);
     });
   });
 
