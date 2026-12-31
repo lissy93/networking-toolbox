@@ -73,6 +73,8 @@ Unit tests are located in `tests/unit/` and cover:
 - **Routes** - API endpoints and page logic
 - **Components** - Svelte component behaviour
 
+Tests run in jsdom by default. If you're testing an API route which uses `fetch`, add `// @vitest-environment node` to the top of the file, as Node 24+ doesn't accept jsdom's `AbortSignal`.
+
 ### E2E Tests (Playwright)
 
 End-to-end tests in `tests/e2e/` verify:

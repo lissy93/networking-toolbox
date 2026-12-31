@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { POST } from '../../../../../../../src/routes/api/internal/diagnostics/asn-geo/+server';
 
