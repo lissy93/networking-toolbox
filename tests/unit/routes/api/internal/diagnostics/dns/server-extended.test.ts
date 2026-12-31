@@ -1,20 +1,31 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { promises as dns } from 'node:dns';
 
 // Mock the DNS functions
-vi.mock('node:dns', async (importOriginal) => {
-  const actual: any = await importOriginal();
-  return {
-    ...actual,
-    promises: {
-      resolve: vi.fn(),
-      reverse: vi.fn(),
-      resolveTxt: vi.fn(),
-      resolveMx: vi.fn(),
-      resolveNs: vi.fn(),
-      resolveSoa: vi.fn(),
-      resolveCaa: vi.fn(),
-    },
-  };
+const mockResolver = {
+  setServers: vi.fn(),
+  resolve4: vi.fn().mockResolvedValue([{ address: '93.184.216.34', ttl: 300 }]),
+  resolve6: vi.fn().mockResolvedValue([{ address: '2001:db8::1', ttl: 300 }]),
+  resolveCname: vi.fn().mockResolvedValue(['alias.example.com']),
+  resolveMx: vi.fn().mockResolvedValue([{ priority: 10, exchange: 'mail.example.com' }]),
+  resolveTxt: vi.fn().mockResolvedValue([['v=spf1 ', '-all']]),
+  resolveNs: vi.fn().mockResolvedValue(['ns1.example.com']),
+  resolveSoa: vi.fn().mockResolvedValue({
+    nsname: 'ns1.example.com',
+    hostmaster: 'admin.example.com',
+    serial: 2023010101,
+    refresh: 3600,
+    retry: 600,
+    expire: 604800,
+    minttl: 86400,
+  }),
+  resolveCaa: vi.fn().mockResolvedValue([{ critical: 0, issue: 'letsencrypt.org' }]),
+  resolvePtr: vi.fn().mockResolvedValue(['host.example.com']),
+};
+
+vi.mock('node:dns', () => {
+  const promises = { setServers: vi.fn(), Resolver: vi.fn(() => mockResolver) };
+  return { default: { promises }, promises };
 });
 
 import { POST } from '../../../../../../../src/routes/api/internal/diagnostics/dns/+server';
@@ -183,6 +194,48 @@ describe('DNS Server Extended Tests', () => {
         expect(data.Status).toBe(0);
         expect(data.Answer).toBeDefined();
       }
+    });
+  });
+
+  describe('POST Handler - Custom DNS Server', () => {
+    const lookup = async (type: string) => {
+      const request = new Request('http://localhost', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'lookup',
+          name: 'example.com',
+          type,
+          resolverOpts: { server: '8.8.8.8', preferDoH: false },
+        }),
+      });
+
+      const response = await POST({ request } as any);
+      return response.json();
+    };
+
+    it.each([
+      ['A', '93.184.216.34'],
+      ['AAAA', '2001:db8::1'],
+      ['CNAME', 'alias.example.com'],
+      ['MX', '10 mail.example.com'],
+      ['TXT', 'v=spf1 -all'],
+      ['NS', 'ns1.example.com'],
+      ['SOA', 'ns1.example.com admin.example.com 2023010101 3600 600 604800 86400'],
+      ['CAA', '0 letsencrypt.org'],
+      ['PTR', 'host.example.com'],
+    ])('should look up %s records', async (type, expected) => {
+      const data = await lookup(type);
+
+      expect(data.Answer[0].data).toBe(expected);
+    });
+
+    it('should only use the custom server for its own lookup', async () => {
+      await lookup('A');
+
+      expect(dns.Resolver).toHaveBeenCalledOnce();
+      expect(mockResolver.setServers).toHaveBeenCalledWith(['8.8.8.8']);
+      expect(dns.setServers).not.toHaveBeenCalled();
     });
   });
 
