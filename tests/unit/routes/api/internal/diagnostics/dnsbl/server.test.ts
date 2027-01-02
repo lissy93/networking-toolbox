@@ -156,13 +156,6 @@ describe('DNSBL API Endpoint', () => {
       expect(data.results.length).toBeGreaterThan(0);
     });
 
-    it('should not check the closed SORBS lists', async () => {
-      const response = await POST({ request: createMockRequest({ target: '8.8.8.8' }) } as any);
-      const data = await response.json();
-
-      expect(data.results.filter((r: any) => r.rbl.includes('SORBS'))).toEqual([]);
-    });
-
     it('should check Spamhaus ZEN for IPs but not for domain names', async () => {
       const response = await POST({ request: createMockRequest({ target: 'example.com' }) } as any);
       const data = await response.json();

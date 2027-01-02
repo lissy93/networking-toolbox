@@ -32,7 +32,7 @@ interface DNSBLResponse {
   timestamp: string;
 }
 
-type RBLType = 'ip' | 'domain' | 'both';
+type RBLType = 'ip' | 'domain';
 
 interface RBL {
   zone: string;
@@ -261,7 +261,6 @@ function pLimit(concurrency: number) {
 }
 
 function canQuery(rbl: RBL, targetType: DNSBLResponse['targetType']): boolean {
-  if (rbl.type === 'both') return true;
   if (rbl.type === 'domain') return targetType === 'domain';
   // rbl.type === 'ip'
   if (targetType === 'ipv4') return true;
