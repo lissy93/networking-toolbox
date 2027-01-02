@@ -100,7 +100,7 @@
   <p>When using diagnostic tools, your queries may be sent to third-party services:</p>
   <ul>
     <li><strong>DNS queries:</strong> Public DNS resolvers (Google, Cloudflare, Quad9, etc.)</li>
-    <li><strong>DNSBL checks:</strong> Spam blacklist providers (Spamhaus, SORBS, etc.)</li>
+    <li><strong>DNSBL checks:</strong> Spam blacklist providers (Spamhaus, SpamCop, etc.)</li>
     <li><strong>WHOIS/RDAP:</strong> Regional Internet registries</li>
     <li><strong>Certificate checks:</strong> Certificate Transparency logs</li>
   </ul>

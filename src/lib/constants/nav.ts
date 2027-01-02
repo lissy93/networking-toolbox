@@ -1260,7 +1260,6 @@ export const SUB_NAV: Record<string, (NavItem | NavGroup)[]> = {
             'blacklist',
             'spam',
             'spamhaus',
-            'sorbs',
             'email',
             'deliverability',
             'reputation',

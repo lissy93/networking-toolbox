@@ -210,14 +210,6 @@ The beauty of this system is speed - DNS queries are fast and distributed worldw
           url: 'https://www.spamcop.net/bl.shtml',
         },
         {
-          name: 'SORBS',
-          type: 'Multiple categories',
-          description: 'Various lists for spam sources, dynamic IPs, open proxies, etc.',
-          usage: 'Different zones for different types of threats',
-          autoRemoval: 'Varies by list, some require payment',
-          url: 'https://www.sorbs.net/lookup.shtml',
-        },
-        {
           name: 'UCEPROTECT',
           type: 'Tiered system',
           description: 'Level 1 (single IPs), Level 2 (ISP ranges), Level 3 (countries/ASNs).',
